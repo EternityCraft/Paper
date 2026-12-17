@@ -1,0 +1,119 @@
+# EternityCraft: keeps main up to date with PaperMC/Paper and builds our server jar.
+#
+# - Every night (and on "Run workflow") it merges new commits of PaperMC/Paper main into our main.
+#   A merge conflict stops the run and opens an issue; resolve it by hand (see ETERNITYCRAFT.md).
+# - After a merge, after a push of our own changes to main and on "Run workflow" it builds the
+#   paperclip jar and publishes it as a GitHub release.
+#
+# Pushing a merge that changes files in .github/workflows needs a token with the "workflow" scope:
+# set the repository secret SYNC_TOKEN (fine-grained PAT: Contents + Workflows read/write on this repo).
+
+name: EternityCraft Build
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: eternitycraft-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'EternityCraft/Paper'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Git identity
+        run: |
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: Merge PaperMC/Paper
+        id: sync
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git remote add upstream https://github.com/PaperMC/Paper.git
+          git fetch upstream main
+          behind=$(git rev-list --count HEAD..upstream/main)
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          if [ "$behind" = "0" ]; then
+            echo "Up to date with PaperMC/Paper"
+            exit 0
+          fi
+          upstream=$(git rev-parse --short upstream/main)
+          # [skip ci]: this run builds the merge itself, the push must not start a second run
+          if ! git merge --no-edit -m "Merge PaperMC/Paper $upstream [skip ci]" upstream/main; then
+            git merge --abort
+            title="Merge of PaperMC/Paper $upstream conflicts"
+            if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+              gh issue create --title "$title" --body "The nightly merge of PaperMC/Paper \`$upstream\` into \`main\` conflicts with our changes. Merge it by hand, see ETERNITYCRAFT.md. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+            exit 1
+          fi
+          git push origin HEAD:main
+
+      - name: Skip when nothing changed
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ steps.sync.outputs.behind }}" = "0" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: JDK 25
+        if: steps.gate.outputs.build == 'true'
+        uses: actions/setup-java@v5
+        with:
+          java-version: 25
+          distribution: zulu
+
+      - name: Setup Gradle
+        if: steps.gate.outputs.build == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Apply patches
+        if: steps.gate.outputs.build == 'true'
+        run: ./gradlew applyPatches --stacktrace
+
+      - name: Build paperclip jar
+        if: steps.gate.outputs.build == 'true'
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./gradlew createPaperclipJar --stacktrace
+
+      - name: Release
+        if: steps.gate.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mc=$(grep '^mcVersion=' gradle.properties | cut -d= -f2)
+          tag="$mc-ec$GITHUB_RUN_NUMBER"
+          jar="paper-$tag.jar"
+          cp paper-server/build/libs/paper-paperclip-*.jar "$jar"
+          git fetch https://github.com/PaperMC/Paper.git main
+          {
+            echo "Paper $mc, build $GITHUB_RUN_NUMBER, commit \`$(git rev-parse --short HEAD)\`, based on PaperMC/Paper \`$(git rev-parse --short FETCH_HEAD)\`."
+            echo
+            echo "Our changes on top of Paper:"
+            echo
+            git log --no-merges --format='- %s (`%h`)' FETCH_HEAD..HEAD
+          } > notes.md
+          gh release create "$tag" "$jar" --target "$(git rev-parse HEAD)" --title "Paper $mc EternityCraft #$GITHUB_RUN_NUMBER" --notes-file notes.md --latest
