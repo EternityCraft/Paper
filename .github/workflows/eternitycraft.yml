@@ -1,9 +1,11 @@
 # EternityCraft: keeps main up to date with PaperMC/Paper and builds our server jar.
 #
-# - Every night (and on "Run workflow") it merges new commits of PaperMC/Paper main into our main.
+# - Every night (and on "Run workflow" for main) it merges new commits of PaperMC/Paper main into our main.
 #   A merge conflict stops the run and opens an issue; resolve it by hand (see ETERNITYCRAFT.md).
-# - After a merge, after a push of our own changes to main and on "Run workflow" it builds the
+# - After a merge, after a push of our own changes and on "Run workflow" it builds the
 #   paperclip jar and publishes it as a GitHub release.
+# - Branches ver/<Minecraft version> (e.g. ver/26.4) hold an older Minecraft version. Nothing is merged
+#   into them; a push or "Run workflow" on such a branch only builds and releases it.
 #
 # Pushing a merge that changes files in .github/workflows needs a token with the "workflow" scope:
 # set the repository secret SYNC_TOKEN (fine-grained PAT: Contents + Workflows read/write on this repo).
@@ -17,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - "ver/**"
 
 permissions:
   contents: write
@@ -34,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN || github.token }}
 
@@ -45,7 +48,7 @@ jobs:
 
       - name: Merge PaperMC/Paper
         id: sync
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -110,7 +113,7 @@ jobs:
           cp paper-server/build/libs/paper-paperclip-*.jar "$jar"
           git fetch https://github.com/PaperMC/Paper.git main
           {
-            echo "EternityCraft $mc, build $GITHUB_RUN_NUMBER, commit \`$(git rev-parse --short HEAD)\`, based on PaperMC/Paper \`$(git rev-parse --short FETCH_HEAD)\`."
+            echo "EternityCraft $mc, build $GITHUB_RUN_NUMBER, commit \`$(git rev-parse --short HEAD)\`, based on PaperMC/Paper \`$(git rev-parse --short "$(git merge-base HEAD FETCH_HEAD)")\`."
             echo
             echo "Our changes on top of Paper:"
             echo

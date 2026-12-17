@@ -20,6 +20,16 @@ The nightly merge needs the repository secret `SYNC_TOKEN` (a fine-grained token
 read/write on this repo): GitHub refuses a push that changes workflow files with the default token, and Paper changes
 its workflows now and then.
 
+## Older Minecraft versions
+
+`main` follows Paper, so it moves to every new Minecraft version as soon as Paper does. When the network has to stay
+on an older version, that version gets a branch `ver/<Minecraft version>`: the last Paper commit of that version with
+our commits on top. `ver/26.4` is Paper `e31a9a890` (the commit before Paper's 26.4.1 update).
+
+Nothing is merged into such a branch. A push to it, or "Run workflow" with that branch selected, builds it and
+publishes a release with its own Minecraft version in the tag (e.g. `26.4-ec3`). Build numbers are shared by all
+branches. A change we need on both goes to `main` first and is then cherry-picked.
+
 Paper's own workflows are switched off in this repository (Actions → the workflow → "Disable workflow"); they need
 Paper's runners and secrets. Don't delete their files, that would only cause merge conflicts.
 
