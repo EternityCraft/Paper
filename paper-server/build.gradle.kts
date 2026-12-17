@@ -171,7 +171,7 @@ tasks.jar {
             "Specification-Version" to project.version,
             "Specification-Vendor" to "Paper Team",
             "Brand-Id" to "papermc:paper",
-            "Brand-Name" to "Paper",
+            "Brand-Name" to "EternityCraft", // EternityCraft - our name; Brand-Id stays papermc:paper so plugins see Paper
             "Build-Number" to (build ?: ""),
             "Build-Time" to buildTime.toString(),
             "Git-Branch" to gitBranch,

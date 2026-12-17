@@ -9,10 +9,12 @@ The workflow `EternityCraft Build` (`.github/workflows/eternitycraft.yml`):
 
 - merges new commits of PaperMC/Paper `main` into our `main` every night at 03:00 UTC,
 - builds the paperclip jar after every merge, every push of our own changes and every manual "Run workflow",
-- publishes the jar as a GitHub release, tag `<Minecraft version>-ec<build>` (e.g. `26.4.1-ec12`). The release notes
-  list our changes on top of Paper.
+- publishes the jar as a GitHub release, tag `<Minecraft version>-ec<build>` (e.g. `26.4.1-ec12`), file
+  `eternitycraft-<tag>.jar`. The release notes list our changes on top of Paper.
 
-The server console shows the build as `<Minecraft version>-<build>-<commit>`.
+The server calls itself **EternityCraft** (`/version`, F3, console): "This server is running EternityCraft version
+26.4.1-12-<commit>". Only the brand name changed: the brand id stays `papermc:paper` and all packages stay Paper's, so
+plugins still see a Paper server. The update check counts our newer releases for the same Minecraft version.
 
 The nightly merge needs the repository secret `SYNC_TOKEN` (a fine-grained token with Contents and Workflows
 read/write on this repo): GitHub refuses a push that changes workflow files with the default token, and Paper changes
@@ -55,4 +57,6 @@ If Paper fixed the same thing itself, take Paper's version and drop our change.
 
 | Change | Why | Remove when |
 |---|---|---|
+| Brand name EternityCraft (`paper-server/build.gradle.kts`, `Brand-Name`) | Our own name in `/version`, F3 and the console | never |
+| Update check against our releases (`PaperVersionFetcher.java`) | Paper's check compared our build numbers with Paper's and printed wrong "builds behind" messages | never |
 | Custom chunk generators run again when `shouldGenerateNoise()` is false (`NoiseBasedChunkGenerator.java.patch`) | Since 26.4 Paper ignores plugin generators: our void, dungeon, boss island and Forgotten Ruins worlds got vanilla terrain. Same fix as Canvas (MagnoliaLLC/Canvas@2483961) | [PaperMC/Paper#14561](https://github.com/PaperMC/Paper/issues/14561) is fixed |
