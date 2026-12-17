@@ -40,10 +40,10 @@ public class PaperVersionFetcher implements VersionFetcher {
     private static final ComponentLogger COMPONENT_LOGGER = ComponentLogger.logger(LogManager.getRootLogger().getName());
     private static final int DISTANCE_ERROR = -1;
     private static final int DISTANCE_UNKNOWN = -2;
-    private static final String DOWNLOAD_PAGE = "https://papermc.io/downloads/paper";
-    private static final String REPOSITORY = "PaperMC/Paper";
+    private static final String DOWNLOAD_PAGE = "https://github.com/EternityCraft/Paper/releases"; // EternityCraft - our releases
+    private static final String REPOSITORY = "EternityCraft/Paper"; // EternityCraft - our fork
     private static final ServerBuildInfo BUILD_INFO = ServerBuildInfo.buildInfo();
-    private static final String USER_AGENT = BUILD_INFO.brandName() + "/" + BUILD_INFO.asString(VERSION_SIMPLE) + " (https://papermc.io)";
+    private static final String USER_AGENT = BUILD_INFO.brandName() + "/" + BUILD_INFO.asString(VERSION_SIMPLE) + " (https://github.com/EternityCraft/Paper)"; // EternityCraft
     private static final Gson GSON = new Gson();
 
     @Override
@@ -198,23 +198,32 @@ public class PaperVersionFetcher implements VersionFetcher {
         return Optional.empty();
     }
 
+    // EternityCraft start - count our newer releases (tags <Minecraft version>-ec<build>) instead of Paper's builds
     private static int fetchDistanceFromSiteApi(final int jenkinsBuild) {
         try {
-            final URL buildsUrl = URI.create("https://fill.papermc.io/v3/projects/paper/versions/" + PaperVersionFetcher.BUILD_INFO.minecraftVersionId() + "/builds").toURL();
-            final HttpURLConnection connection = (HttpURLConnection) buildsUrl.openConnection();
+            final URL releasesUrl = URI.create("https://api.github.com/repos/" + PaperVersionFetcher.REPOSITORY + "/releases?per_page=100").toURL();
+            final HttpURLConnection connection = (HttpURLConnection) releasesUrl.openConnection();
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setRequestProperty("User-Agent", PaperVersionFetcher.USER_AGENT);
-            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
             try (final BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
-                final JsonArray builds = GSON.fromJson(reader, JsonArray.class);
-                final int latest = StreamSupport.stream(builds.spliterator(), false)
-                    .mapToInt(build -> build.getAsJsonObject().get("id").getAsInt())
-                    .max()
-                    .orElseThrow();
-                return Math.max(latest - jenkinsBuild, 0);
-            } catch (final JsonSyntaxException ex) {
-                LOGGER.error("Error parsing json from Paper's downloads API", ex);
+                final JsonArray releases = GSON.fromJson(reader, JsonArray.class);
+                final String prefix = PaperVersionFetcher.BUILD_INFO.minecraftVersionId() + "-ec";
+                return (int) StreamSupport.stream(releases.spliterator(), false)
+                    .map(release -> release.getAsJsonObject().get("tag_name").getAsString())
+                    .filter(tag -> tag.startsWith(prefix))
+                    .mapToInt(tag -> {
+                        try {
+                            return Integer.parseInt(tag.substring(prefix.length()));
+                        } catch (final NumberFormatException e) {
+                            return -1;
+                        }
+                    })
+                    .filter(build -> build > jenkinsBuild)
+                    .count();
+            } catch (final JsonSyntaxException | IllegalStateException | NullPointerException ex) {
+                LOGGER.error("Error parsing json from GitHub's releases API", ex);
                 return DISTANCE_ERROR;
             }
         } catch (final IOException e) {
@@ -222,6 +231,7 @@ public class PaperVersionFetcher implements VersionFetcher {
             return DISTANCE_ERROR;
         }
     }
+    // EternityCraft end
 
     // Contributed by Techcable <Techcable@outlook.com> in GH-65
     private static int fetchDistanceFromGitHub(final String branch, final String hash) {

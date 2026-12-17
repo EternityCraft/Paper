@@ -106,14 +106,14 @@ jobs:
         run: |
           mc=$(grep '^mcVersion=' gradle.properties | cut -d= -f2)
           tag="$mc-ec$GITHUB_RUN_NUMBER"
-          jar="paper-$tag.jar"
+          jar="eternitycraft-$tag.jar"
           cp paper-server/build/libs/paper-paperclip-*.jar "$jar"
           git fetch https://github.com/PaperMC/Paper.git main
           {
-            echo "Paper $mc, build $GITHUB_RUN_NUMBER, commit \`$(git rev-parse --short HEAD)\`, based on PaperMC/Paper \`$(git rev-parse --short FETCH_HEAD)\`."
+            echo "EternityCraft $mc, build $GITHUB_RUN_NUMBER, commit \`$(git rev-parse --short HEAD)\`, based on PaperMC/Paper \`$(git rev-parse --short FETCH_HEAD)\`."
             echo
             echo "Our changes on top of Paper:"
             echo
             git log --no-merges --format='- %s (`%h`)' FETCH_HEAD..HEAD
           } > notes.md
-          gh release create "$tag" "$jar" --target "$(git rev-parse HEAD)" --title "Paper $mc EternityCraft #$GITHUB_RUN_NUMBER" --notes-file notes.md --latest
+          gh release create "$tag" "$jar" --target "$(git rev-parse HEAD)" --title "EternityCraft $mc #$GITHUB_RUN_NUMBER" --notes-file notes.md --latest
