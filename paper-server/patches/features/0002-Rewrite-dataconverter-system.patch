@@ -151,10 +151,10 @@ index 0000000000000000000000000000000000000000..f664ad3c770bc2303604d2ea727eacb5
 +}
 diff --git a/ca/spottedleaf/dataconverter/minecraft/MCVersionRegistry.java b/ca/spottedleaf/dataconverter/minecraft/MCVersionRegistry.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..b2987786fd99344c36298bd3a03c4ffff6c23773
+index 0000000000000000000000000000000000000000..50beb5b2ccff6ded8fecd4879b69f0302aed54b4
 --- /dev/null
 +++ b/ca/spottedleaf/dataconverter/minecraft/MCVersionRegistry.java
-@@ -0,0 +1,548 @@
+@@ -0,0 +1,547 @@
 +package ca.spottedleaf.dataconverter.minecraft;
 +
 +import ca.spottedleaf.converter.DataConverter;
@@ -187,7 +187,7 @@ index 0000000000000000000000000000000000000000..b2987786fd99344c36298bd3a03c4fff
 +    private static final LongArrayList BREAKPOINTS = new LongArrayList();
 +
 +    // Anything above this version will pass conversion through Vanilla fixers instead
-+    private static final int MAX_IMPLEMENTED_VERSION = MCVersions.V26_4_1;
++    private static final int MAX_IMPLEMENTED_VERSION = MCVersions.V26_4;
 +
 +    static {
 +        // Note: Some of these are nameless.
@@ -474,8 +474,7 @@ index 0000000000000000000000000000000000000000..b2987786fd99344c36298bd3a03c4fff
 +            5122,
 +            5123,
 +            5125,
-+            5138,
-+            // All up to 26.4.1
++            // All up to 26.4
 +        };
 +        Arrays.sort(converterVersions);
 +
@@ -705,10 +704,10 @@ index 0000000000000000000000000000000000000000..b2987786fd99344c36298bd3a03c4fff
 +}
 diff --git a/ca/spottedleaf/dataconverter/minecraft/MCVersions.java b/ca/spottedleaf/dataconverter/minecraft/MCVersions.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..628361f8ee71db081097b1a4d243d20d7bba906e
+index 0000000000000000000000000000000000000000..b5ae11cee5a8415ea4fd9c4d5f2ad3d39ea1e956
 --- /dev/null
 +++ b/ca/spottedleaf/dataconverter/minecraft/MCVersions.java
-@@ -0,0 +1,710 @@
+@@ -0,0 +1,705 @@
 +package ca.spottedleaf.dataconverter.minecraft;
 +
 +@SuppressWarnings("unused")
@@ -1411,11 +1410,6 @@ index 0000000000000000000000000000000000000000..628361f8ee71db081097b1a4d243d20d
 +    public static final int V26_4_RC1             = 5134;
 +    public static final int V26_4_RC2             = 5135;
 +    public static final int V26_4                 = 5136;
-+    public static final int V26_4_1_RC1           = 5137;
-+    public static final int V26_4_1_RC2           = 5138;
-+    public static final int V26_4_1_RC3           = 5139;
-+    public static final int V26_4_1_RC4           = 5140;
-+    public static final int V26_4_1               = 5141;
 +
 +    private MCVersions() {}
 +}
@@ -9474,10 +9468,10 @@ index 0000000000000000000000000000000000000000..ec3dc7f62c67a9a9191a772c95203e2e
 +}
 diff --git a/ca/spottedleaf/dataconverter/minecraft/datatypes/MCTypeRegistry.java b/ca/spottedleaf/dataconverter/minecraft/datatypes/MCTypeRegistry.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..96003bd2cf2a0e9f9bfda1d1161bff447d0af195
+index 0000000000000000000000000000000000000000..9333874cf4fa07aa343fd9c59eff3d398142816b
 --- /dev/null
 +++ b/ca/spottedleaf/dataconverter/minecraft/datatypes/MCTypeRegistry.java
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,429 @@
 +package ca.spottedleaf.dataconverter.minecraft.datatypes;
 +
 +import ca.spottedleaf.dataconverter.minecraft.versions.*;
@@ -9903,7 +9897,6 @@ index 0000000000000000000000000000000000000000..96003bd2cf2a0e9f9bfda1d1161bff44
 +        V5122.register();
 +        V5123.register();
 +        V5125.register();
-+        V5138.register();
 +    }
 +
 +    private MCTypeRegistry() {}
@@ -29171,44 +29164,6 @@ index 0000000000000000000000000000000000000000..e0f9d379ca23d0fadb812b35a20fc5d7
 +    }
 +
 +    private V5125() {}
-+}
-diff --git a/ca/spottedleaf/dataconverter/minecraft/versions/V5138.java b/ca/spottedleaf/dataconverter/minecraft/versions/V5138.java
-new file mode 100644
-index 0000000000000000000000000000000000000000..c4a77b2957d6552e3df7d84cb71d012a5f53d66b
---- /dev/null
-+++ b/ca/spottedleaf/dataconverter/minecraft/versions/V5138.java
-@@ -0,0 +1,32 @@
-+package ca.spottedleaf.dataconverter.minecraft.versions;
-+
-+import ca.spottedleaf.converter.DataConverter;
-+import ca.spottedleaf.converter.types.MapType;
-+import ca.spottedleaf.dataconverter.minecraft.MCVersions;
-+import ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry;
-+import org.jspecify.annotations.NullMarked;
-+import org.jspecify.annotations.Nullable;
-+
-+@NullMarked
-+public final class V5138 {
-+
-+    private static final int VERSION = MCVersions.V26_4_1_RC2;
-+
-+    public static void register() {
-+        MCTypeRegistry.CHUNK.addStructureConverter(new DataConverter<>(VERSION) {
-+            @Override
-+            public @Nullable MapType convert(final MapType data, final long sourceVersion, final long toVersion) {
-+                final MapType heightmaps = data.getMap("Heightmaps");
-+                if (heightmaps != null) {
-+                    heightmaps.remove("WORLD_SURFACE");
-+                    heightmaps.remove("OCEAN_FLOOR");
-+                    heightmaps.remove("MOTION_BLOCKING");
-+                    heightmaps.remove("MOTION_BLOCKING_NO_LEAVES");
-+                }
-+                return null;
-+            }
-+        });
-+    }
-+
-+    private V5138() {}
 +}
 diff --git a/ca/spottedleaf/dataconverter/minecraft/versions/V700.java b/ca/spottedleaf/dataconverter/minecraft/versions/V700.java
 new file mode 100644

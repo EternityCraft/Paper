@@ -24,7 +24,9 @@ its workflows now and then.
 
 `main` follows Paper, so it moves to every new Minecraft version as soon as Paper does. When the network has to stay
 on an older version, that version gets a branch `ver/<Minecraft version>`: the last Paper commit of that version with
-our commits on top. `ver/26.4` is Paper `e31a9a890` (the commit before Paper's 26.4.1 update).
+our commits on top. `ver/26.4` uses Paper `e31a9a890` as its base and includes the 12 upstream commits
+after the 26.4.1 version bump through `54df8c553`. Data conversion stops at 26.4 (5136). Paper #14623 replaces
+our custom generator workaround and honours `shouldGenerateNoise()` in the terrain builder.
 
 Nothing is merged into such a branch. A push to it, or "Run workflow" with that branch selected, builds it and
 publishes a release with its own Minecraft version in the tag (e.g. `26.4-ec3`). Build numbers are shared by all
@@ -69,4 +71,3 @@ If Paper fixed the same thing itself, take Paper's version and drop our change.
 |---|---|---|
 | Brand name EternityCraft (`paper-server/build.gradle.kts`, `Brand-Name`) | Our own name in `/version`, F3 and the console | never |
 | Update check against our releases (`PaperVersionFetcher.java`) | Paper's check compared our build numbers with Paper's and printed wrong "builds behind" messages | never |
-| Custom chunk generators run again when `shouldGenerateNoise()` is false (`NoiseBasedChunkGenerator.java.patch`) | Since 26.4 Paper ignores plugin generators: our void, dungeon, boss island and Forgotten Ruins worlds got vanilla terrain. Same fix as Canvas (MagnoliaLLC/Canvas@2483961) | [PaperMC/Paper#14561](https://github.com/PaperMC/Paper/issues/14561) is fixed |
