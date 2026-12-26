@@ -1,0 +1,248 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MelonigeMelone <eberleto@web.de>
+Date: Sat, 26 Dec 2026 13:23:35 +0100
+Subject: [PATCH] Look up entities by type
+
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+index 85c2d2fe2f3606a26e3c67435e90f92b00eff99d..47d4f6017c6992bc1fdad63dca9a1d590bc221af 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+@@ -51,6 +51,57 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+     protected final ConcurrentChainedInt2ReferenceHashTable<Entity> entityById = ConcurrentChainedInt2ReferenceHashTable.createWithCapacity(ConcurrentChainedInt2ReferenceHashTable.defaultCapacity(), 0.5f);
+     protected final ConcurrentHashMap<UUID, Entity> entityByUUID = new ConcurrentHashMap<>();
+     protected final EntityList accessibleEntities = new EntityList();
++    // EternityCraft start - look up entities by type
++    // the accessible entities grouped by type, guarded by accessibleEntities like the list itself
++    private final it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<EntityType<?>, EntityList> accessibleEntitiesByType = new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>();
++    private static final Entity[] NO_ENTITIES = new Entity[0];
++
++    /**
++     * Matches the entities whose type is in the tag. {@link #get(EntityTypeTest, AbortableIterationConsumer)} only visits those types.
++     */
++    public record TypeTagTest(net.minecraft.tags.TagKey<EntityType<?>> tag) implements EntityTypeTest<Entity, Entity> {
++        @Override
++        public Entity tryCast(final Entity entity) {
++            return entity.is(this.tag) ? entity : null;
++        }
++
++        @Override
++        public Class<? extends Entity> getBaseClass() {
++            return Entity.class;
++        }
++    }
++
++    /**
++     * @return a copy of the accessible entities of the types the filter allows, or null if the filter isn't by type
++     */
++    private Entity[] copyByType(final EntityTypeTest<Entity, ?> filter) {
++        if (filter instanceof EntityType<?> type) {
++            synchronized (this.accessibleEntities) {
++                final EntityList list = this.accessibleEntitiesByType.get(type);
++                return list == null || list.size() == 0 ? NO_ENTITIES : Arrays.copyOf(list.getRawData(), list.size());
++            }
++        }
++        if (filter instanceof TypeTagTest(net.minecraft.tags.TagKey<EntityType<?>> tag)) {
++            synchronized (this.accessibleEntities) {
++                Entity[] ret = NO_ENTITIES;
++                int count = 0;
++                for (final net.minecraft.core.Holder<EntityType<?>> type : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getTagOrEmpty(tag)) {
++                    final EntityList list = this.accessibleEntitiesByType.get(type.value());
++                    if (list == null || list.size() == 0) {
++                        continue;
++                    }
++                    if (ret.length < count + list.size()) {
++                        ret = Arrays.copyOf(ret, Math.max(count + list.size(), Math.min(ret.length * 2, this.accessibleEntities.size())));
++                    }
++                    System.arraycopy(list.getRawData(), 0, ret, count, list.size());
++                    count += list.size();
++                }
++                return ret.length == count ? ret : Arrays.copyOf(ret, count);
++            }
++        }
++        return null;
++    }
++    // EternityCraft end - look up entities by type
+ 
+     public EntityLookup(final Level world, final LevelCallback<Entity> worldCallback) {
+         this.world = world;
+@@ -201,6 +252,23 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+ 
+     @Override
+     public <U extends Entity> void get(final EntityTypeTest<Entity, U> filter, final AbortableIterationConsumer<U> action) {
++        // EternityCraft start - look up entities by type
++        final Entity[] byType = this.copyByType(filter);
++        if (byType != null) {
++            for (final Entity entity : byType) {
++                // the copy only holds accessible entities of the right type, but the action may have removed one meanwhile
++                if (entity.isRemoved()) {
++                    continue;
++                }
++                @SuppressWarnings("unchecked")
++                final U casted = (U)entity;
++                if (action.accept(casted).shouldAbort()) {
++                    break;
++                }
++            }
++            return;
++        }
++        // EternityCraft end - look up entities by type
+         for (final Iterator<Entity> iterator = this.entityById.valueIterator(); iterator.hasNext();) {
+             final Entity entity = iterator.next();
+             final Visibility visibility = EntityLookup.getEntityStatus(entity);
+@@ -278,6 +346,7 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+                             EntityLookup.this.entityStartLoaded(entity);
+                             synchronized (this.accessibleEntities) {
+                                 this.accessibleEntities.add(entity);
++                                this.accessibleEntitiesByType.computeIfAbsent(entity.getType(), k -> new EntityList()).add(entity); // EternityCraft - look up entities by type
+                             }
+                             if (EntityLookup.this.worldCallback != null) {
+                                 EntityLookup.this.worldCallback.onTrackingStart(entity);
+@@ -303,6 +372,12 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+                             EntityLookup.this.entityEndLoaded(entity);
+                             synchronized (this.accessibleEntities) {
+                                 this.accessibleEntities.remove(entity);
++                                // EternityCraft start - look up entities by type
++                                final EntityList sameType = this.accessibleEntitiesByType.get(entity.getType());
++                                if (sameType != null) {
++                                    sameType.remove(entity);
++                                }
++                                // EternityCraft end - look up entities by type
+                             }
+                             if (EntityLookup.this.worldCallback != null) {
+                                 EntityLookup.this.worldCallback.onTrackingEnd(entity);
+diff --git a/net/minecraft/commands/arguments/selector/EntitySelector.java b/net/minecraft/commands/arguments/selector/EntitySelector.java
+index ed15d9b2b8146400b8b8abaa79ffa1ee6d33b063..cd2a314b6b8c441a4841188e6c148fdde614f392 100644
+--- a/net/minecraft/commands/arguments/selector/EntitySelector.java
++++ b/net/minecraft/commands/arguments/selector/EntitySelector.java
+@@ -72,6 +72,7 @@ public class EntitySelector {
+     private final @Nullable UUID entityUUID;
+     private final EntityTypeTest<Entity, ?> type;
+     private final boolean usesSelector;
++    private final EntityTypeTest<Entity, ?> searchType; // EternityCraft - look up entities by type
+ 
+     public EntitySelector(
+         final int maxResults,
+@@ -88,6 +89,30 @@ public class EntitySelector {
+         final @Nullable EntityType<?> type,
+         final boolean usesSelector
+     ) {
++        // EternityCraft start - look up entities by type
++        this(maxResults, includesEntities, worldLimited, contextFreePredicates, range, position, aabb, order, currentEntity, playerName, entityUUID, type, null, usesSelector);
++    }
++
++    /**
++     * @param typeTag a tag every match must be in, or null; the predicates still check it, it only narrows the search
++     */
++    public EntitySelector(
++        final int maxResults,
++        final boolean includesEntities,
++        final boolean worldLimited,
++        final List<Predicate<Entity>> contextFreePredicates,
++        final MinMaxBounds.@Nullable Doubles range,
++        final Function<Vec3, Vec3> position,
++        final @Nullable AABB aabb,
++        final BiConsumer<Vec3, List<? extends Entity>> order,
++        final boolean currentEntity,
++        final @Nullable String playerName,
++        final @Nullable UUID entityUUID,
++        final @Nullable EntityType<?> type,
++        final net.minecraft.tags.@Nullable TagKey<EntityType<?>> typeTag,
++        final boolean usesSelector
++    ) {
++        // EternityCraft end - look up entities by type
+         this.maxResults = maxResults;
+         this.includesEntities = includesEntities;
+         this.worldLimited = worldLimited;
+@@ -101,6 +126,7 @@ public class EntitySelector {
+         this.entityUUID = entityUUID;
+         this.type = type == null ? ANY_TYPE : type;
+         this.usesSelector = usesSelector;
++        this.searchType = type == null && typeTag != null ? new ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup.TypeTagTest(typeTag) : this.type; // EternityCraft - look up entities by type
+     }
+ 
+     public int getMaxResults() {
+@@ -245,7 +271,7 @@ public class EntitySelector {
+             if (absoluteAABB != null) {
+                 level.getEntities(this.type, absoluteAABB, predicate, result, limit);
+             } else {
+-                level.getEntities(this.type, predicate, result, limit);
++                level.getEntities(this.searchType, predicate, result, limit); // EternityCraft - look up entities by type
+             }
+         }
+     }
+diff --git a/net/minecraft/commands/arguments/selector/EntitySelectorParser.java b/net/minecraft/commands/arguments/selector/EntitySelectorParser.java
+index f8bf94aa8d39a496a1aef481c22c6f5a284991df..166ad09548192fe7d4272e9c8196d7d115c230f7 100644
+--- a/net/minecraft/commands/arguments/selector/EntitySelectorParser.java
++++ b/net/minecraft/commands/arguments/selector/EntitySelectorParser.java
+@@ -143,6 +143,7 @@ public class EntitySelectorParser {
+             this.playerName,
+             this.entityUUID,
+             this.type,
++            this.typeTag, // EternityCraft - look up entities by type
+             this.usesSelectors
+         );
+     }
+@@ -347,6 +348,17 @@ public class EntitySelectorParser {
+         this.predicates.add(predicate);
+     }
+ 
++    // EternityCraft start - check scoreboard tags first
++    private int tagPredicates;
++
++    /**
++     * Scoreboard tags are the cheapest check and usually rule out nearly every entity, so they run before the others.
++     */
++    public void addTagPredicate(final Predicate<Entity> predicate) {
++        this.predicates.add(this.tagPredicates++, predicate);
++    }
++    // EternityCraft end - check scoreboard tags first
++
+     public void setWorldLimited() {
+         this.worldLimited = true;
+     }
+@@ -565,6 +577,19 @@ public class EntitySelectorParser {
+         this.type = type;
+     }
+ 
++    // EternityCraft start - look up entities by type
++    private net.minecraft.tags.@Nullable TagKey<EntityType<?>> typeTag;
++
++    /**
++     * Every match is in this tag. With several tags the first one narrows the search, the predicates check the others.
++     */
++    public void limitToTypeTag(final net.minecraft.tags.TagKey<EntityType<?>> tag) {
++        if (this.typeTag == null) {
++            this.typeTag = tag;
++        }
++    }
++    // EternityCraft end - look up entities by type
++
+     public InvertableSetOptionState typeOption() {
+         return this.typeOption;
+     }
+diff --git a/net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java b/net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java
+index fa0ba4ee4d47c908ff230ec572ad76092d060a22..ba426774aac4370fbd0b342250ffde09ec4fdb3d 100644
+--- a/net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java
++++ b/net/minecraft/commands/arguments/selector/options/EntitySelectorOptions.java
+@@ -292,6 +292,11 @@ public class EntitySelectorOptions {
+ 
+                         TagKey<EntityType<?>> key = TagKey.create(Registries.ENTITY_TYPE, id);
+                         parser.addPredicate(e -> e.is(key) != inverted);
++                        // EternityCraft start - look up entities by type
++                        if (!inverted) {
++                            parser.limitToTypeTag(key);
++                        }
++                        // EternityCraft end - look up entities by type
+                         state.markParsedTag(id);
+                     } else {
+                         if (!state.canParseElement(inverted)) {
+@@ -320,7 +325,7 @@ public class EntitySelectorOptions {
+             register("tag", parser -> {
+                 boolean inverted = parser.shouldInvertValue();
+                 String tag = parser.getReader().readUnquotedString();
+-                parser.addPredicate(e -> "".equals(tag) ? e.entityTags().isEmpty() != inverted : e.entityTags().contains(tag) != inverted);
++                parser.addTagPredicate(e -> "".equals(tag) ? e.entityTags().isEmpty() != inverted : e.entityTags().contains(tag) != inverted); // EternityCraft - check scoreboard tags first
+             }, ALWAYS_AVAILABLE, Component.translatable("argument.entity.options.tag.description"));
+             register("nbt", parser -> {
+                 boolean inverted = parser.shouldInvertValue();
