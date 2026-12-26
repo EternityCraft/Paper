@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MelonigeMelone <eberleto@web.de>
+Date: Sat, 26 Dec 2026 13:06:01 +0100
+Subject: [PATCH] Check structure placement by seed before reading chunks
+
+Finding a structure for a treasure map read every candidate chunk from disk
+before the cheap seed check that rules most of them out. Buried treasures and
+mineshafts have every chunk as a candidate, so opening one shipwreck chest
+could read about 10000 chunks on the main thread and freeze the server for
+seconds.
+
+diff --git a/net/minecraft/world/level/levelgen/structure/StructureCheck.java b/net/minecraft/world/level/levelgen/structure/StructureCheck.java
+index 9fc1503eaa5d33b99fe512280eb56b36a2f29182..01fd4bdd8d5e0bc5f236993d8b41c2b7bde5e665 100644
+--- a/net/minecraft/world/level/levelgen/structure/StructureCheck.java
++++ b/net/minecraft/world/level/levelgen/structure/StructureCheck.java
+@@ -102,6 +102,14 @@ public class StructureCheck {
+             return this.checkStructureInfo(cachedResult, structure, requireUnreferenced);
+         }
+ 
++        // EternityCraft start - rule out chunks by the seed before reading them from disk
++        // Buried treasures and mineshafts have a spacing of 1: every chunk is a candidate, and only 1% / 0.4% pass this
++        // check. Doing it after the storage read made one treasure map chest read up to 10000 chunks on the main thread.
++        if (!placement.applyAdditionalChunkRestrictions(pos.x(), pos.z(), this.seed, this.getSaltOverride(structure))) { // Paper - add missing structure seed configs
++            return StructureCheckResult.START_NOT_PRESENT;
++        }
++        // EternityCraft end - rule out chunks by the seed before reading them from disk
++
+         if (!this.chunksWithoutStartsInStorage.contains(posKey)) {
+             StructureCheckResult storageCheckResult = this.tryLoadFromStorage(pos, structure, requireUnreferenced);
+             if (storageCheckResult != null) {
+@@ -115,10 +123,6 @@ public class StructureCheck {
+             this.chunksWithoutStartsInStorage.add(posKey);
+         }
+ 
+-        if (!placement.applyAdditionalChunkRestrictions(pos.x(), pos.z(), this.seed, this.getSaltOverride(structure))) { // Paper - add missing structure seed configs
+-            return StructureCheckResult.START_NOT_PRESENT;
+-        }
+-
+         // Paper start - rewrite chunk system
+         boolean isFeatureChunk = this.featureChecksSafe
+             .computeIfAbsent(structure, k -> new ca.spottedleaf.moonrise.common.map.SynchronisedLong2BooleanMap(PER_FEATURE_CHECK_LIMIT))

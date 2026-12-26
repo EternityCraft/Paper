@@ -71,3 +71,4 @@ If Paper fixed the same thing itself, take Paper's version and drop our change.
 |---|---|---|
 | Brand name EternityCraft (`paper-server/build.gradle.kts`, `Brand-Name`) | Our own name in `/version`, F3 and the console | never |
 | Update check against our releases (`PaperVersionFetcher.java`) | Paper's check compared our build numbers with Paper's and printed wrong "builds behind" messages | never |
+| Structure search checks the seed before reading chunks (`0036-Check-structure-placement-by-seed-before-reading-chu.patch`) | Opening a chest with a treasure map read up to 10,000 chunks on the main thread and froze the server for about 5 s. Same results, about 10x faster for buried treasures | Paper does the same check first |
